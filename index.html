@@ -710,25 +710,44 @@
 
   /* ── AUTO-SCROLL ── */
   let scrollOn = false;
+  let scrollStarted = false;
+  let scrollPosition = 0;
+  let lastScrollTime = 0;
   let userTimer;
 
   function startScroll() {
+    clearTimeout(userTimer);
     scrollOn = true;
-    requestAnimationFrame(scrollStep);
+    scrollPosition = window.scrollY;
+    lastScrollTime = 0;
+    if (!scrollStarted) {
+      scrollStarted = true;
+      requestAnimationFrame(scrollStep);
+    }
   }
 
-  function scrollStep() {
+  function scrollStep(timestamp) {
     if (scrollOn) {
-      const atBottom =
-        Math.ceil(window.innerHeight + window.scrollY) >= document.body.scrollHeight - 4;
+      const scrollRoot = document.scrollingElement || document.documentElement;
+      const atBottom = window.scrollY + scrollRoot.clientHeight >= scrollRoot.scrollHeight - 4;
       if (atBottom) {
         scrollOn = false;
+        lastScrollTime = 0;
         setTimeout(() => {
           window.scrollTo({ top: 0, behavior: 'smooth' });
-          setTimeout(() => { scrollOn = true; }, 1200);
+          setTimeout(() => {
+            scrollPosition = window.scrollY;
+            lastScrollTime = 0;
+            scrollOn = true;
+          }, 1200);
         }, 2800);
       } else {
-        window.scrollBy(0, 2.5);
+        const elapsed = lastScrollTime ? Math.min(timestamp - lastScrollTime, 50) : 0;
+        scrollPosition += elapsed * 0.04;
+        if (scrollPosition >= window.scrollY + 1) {
+          window.scrollTo(0, Math.floor(scrollPosition));
+        }
+        lastScrollTime = timestamp;
       }
     }
     requestAnimationFrame(scrollStep);
@@ -736,12 +755,18 @@
 
   function pauseScroll() {
     scrollOn = false;
+    lastScrollTime = 0;
     clearTimeout(userTimer);
-    userTimer = setTimeout(() => { scrollOn = true; }, 3800);
+    userTimer = setTimeout(() => {
+      scrollPosition = window.scrollY;
+      scrollOn = true;
+    }, 3800);
   }
 
   window.addEventListener('wheel',      pauseScroll, { passive: true });
   window.addEventListener('touchstart', pauseScroll, { passive: true });
+  window.addEventListener('touchend',   pauseScroll, { passive: true });
+  window.addEventListener('touchcancel', pauseScroll, { passive: true });
   window.addEventListener('keydown', e => {
     if ([38, 40, 32, 33, 34, 36, 35].includes(e.keyCode)) pauseScroll();
   });
